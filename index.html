@@ -628,8 +628,10 @@ const firebaseConfig = {
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
-// 일부 PC 네트워크(보안 프록시·백신)가 스트리밍 응답을 붙잡아 요청이 끝나지 않는 경우 대비
-try { db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (_) {}
+// 일부 PC 네트워크(보안 프록시·백신)가 스트리밍(WebChannel) 응답을 붙잡아 요청이 끝나지 않음.
+// 자동 감지로는 첫 요청이 성공해 스트리밍을 계속 써서 해결되지 않음 → 일반 HTTP(long-polling) 고정.
+// (실시간 리스너를 쓰지 않으므로 성능 영향 거의 없음)
+try { db.settings({ experimentalForceLongPolling: true, merge: true }); } catch (_) {}
 const storage = firebase.storage();
 const auth = firebase.auth();
 
@@ -898,7 +900,7 @@ async function loadAllInBackground(token) {
       let n;
       try {
         // 응답이 오지 않고 멈추는 경우가 있어 시간 제한 → 더 작은 페이지로 재시도
-        n = await withTimeout(fetchNextPage(bgPageSize, token), 30000);
+        n = await withTimeout(fetchNextPage(bgPageSize, token), 20000);
       } catch (e) {
         if (++fails > 6) throw e;
         bgPageSize = Math.max(100, Math.floor(bgPageSize / 2));
