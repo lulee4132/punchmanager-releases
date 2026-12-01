@@ -889,7 +889,51 @@ async function loadAllActive(token) {
 }
 
 // 백그라운드 전체 메타데이터 로드 (사진 바이너리 X, Firestore 문서만)
+// 목록 전용 함수(일반 HTTPS + gzip)로 전체 목록을 받는다. 성공하면 true.
+// Firestore 연결이 막히는 PC 네트워크에서도 동작하도록 Firestore 페이지 로드보다 먼저 시도.
+const PUNCH_LIST_URL = 'https://asia-northeast3-punch-manager-1415a.cloudfunctions.net/punchList';
+async function loadAllViaHttp(token) {
+  try {
+    const user = firebase.auth().currentUser;
+    if (!user) return false;
+    const tok = await user.getIdToken();
+    let afterId = null, seen = 0;
+    do {
+      const url = `${PUNCH_LIST_URL}?site=${encodeURIComponent(currentSiteCode)}&limit=2000` + (afterId ? `&afterId=${encodeURIComponent(afterId)}` : '');
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 45000);
+      let j;
+      try {
+        const res = await fetch(url, { headers: { Authorization: 'Bearer ' + tok }, signal: ctrl.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        j = await res.json();
+      } finally { clearTimeout(timer); }
+      if (token !== bgLoadCancelToken) return true; // 새 로드가 시작됨 → 이 결과는 버림
+      // Firestore 스냅샷 형태로 맞춰 기존 mergeDocs 재사용
+      mergeDocs(j.docs.map(o => { const { id, ...data } = o; return { id, data: () => data }; }));
+      seen += j.docs.length;
+      setSyncBar(true, `목록 불러오는 중... (${allPhotos.length}건)`);
+      scheduleRefresh();
+      const next = j.hasMore && j.docs.length ? j.docs[j.docs.length - 1].id : null;
+      if (next === afterId) break; // 안전장치
+      afterId = next;
+    } while (afterId);
+    hasMore = false;
+    isFullLoaded = true;
+    isActiveLoaded = true;
+    setSyncBar(false);
+    scheduleRefresh();
+    return true;
+  } catch (e) {
+    console.warn('목록 함수 로드 실패 → Firestore 로 대체', e);
+    setSyncBar(false);
+    return false;
+  }
+}
+
 async function loadAllInBackground(token) {
+  if (await loadAllViaHttp(token)) return;
+  if (token !== bgLoadCancelToken) return;
   // 토큰별로 하나만 실행 (이전 로드가 남아 있어도 새 로드는 막지 않음)
   if (isBgLoading === token) return;
   isBgLoading = token;
