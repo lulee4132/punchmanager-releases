@@ -628,6 +628,8 @@ const firebaseConfig = {
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
+// 일부 PC 네트워크(보안 프록시·백신)가 스트리밍 응답을 붙잡아 요청이 끝나지 않는 경우 대비
+try { db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (_) {}
 const storage = firebase.storage();
 const auth = firebase.auth();
 
@@ -890,18 +892,22 @@ async function loadAllInBackground(token) {
   if (isBgLoading === token) return;
   isBgLoading = token;
   let fails = 0;
+  let bgPageSize = PAGE_SIZE;
   try {
     while (hasMore && token === bgLoadCancelToken) {
       let n;
       try {
-        n = await fetchNextPage(PAGE_SIZE, token);
+        // 응답이 오지 않고 멈추는 경우가 있어 시간 제한 → 더 작은 페이지로 재시도
+        n = await withTimeout(fetchNextPage(bgPageSize, token), 30000);
       } catch (e) {
-        // 일시적 네트워크 오류: 잠시 후 같은 위치부터 재시도 (멈춤 방지)
-        if (++fails > 5) throw e;
-        console.warn('백그라운드 로드 재시도', fails, e);
+        if (++fails > 6) throw e;
+        bgPageSize = Math.max(100, Math.floor(bgPageSize / 2));
+        console.warn('백그라운드 로드 재시도', fails, '페이지', bgPageSize, e);
+        setSyncBar(true, `연결이 느려 다시 불러오는 중... (${allPhotos.length}건)`);
         await new Promise(r => setTimeout(r, 1000 * fails));
         continue;
       }
+      if (fails) setSyncBar(false);
       fails = 0;
       if (token !== bgLoadCancelToken) return;
       scheduleRefresh();
@@ -914,6 +920,9 @@ async function loadAllInBackground(token) {
     }
   } catch (e) {
     console.error('백그라운드 로드 실패:', e);
+    if (token === bgLoadCancelToken) {
+      setSyncBar(true, `일부만 불러왔습니다 (${allPhotos.length}건) — 네트워크 확인 후 새로고침해 주세요`);
+    }
   } finally {
     if (isBgLoading === token) isBgLoading = false;
   }
@@ -929,6 +938,10 @@ function scheduleRefresh() {
     applyFilter(true);
     updateStats();
   }, 300);
+}
+
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 }
 
 async function fetchNextPage(size = PAGE_SIZE, token = bgLoadCancelToken) {
