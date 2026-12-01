@@ -9,7 +9,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-functions-compat.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
@@ -1547,25 +1547,84 @@ function golgudoPick(dong, ho) {
 // ── 엑셀 내보내기 ──
 async function exportExcel() {
   await ensureFullLoad();
-  _exportExcelInner();
+  await _exportExcelInner();
 }
-function _exportExcelInner() {
+// 펀치리스트 엑셀 양식 — functions/punchDistribution.js(아침 메일)와 같은 규칙. 한쪽을 고치면 다른 쪽도 맞출 것.
+const LIST_COLS = [ // [머리글, 폭]
+  ['날짜', 10], ['동', 7], ['코어', 6], ['호수', 8], ['공간', 11], ['부위', 7], ['공종', 10], ['세부공종', 12], ['내용', 64],
+];
+function listRowOf(r) {
+  const dongNum = parseInt(String(r.dong || '').replace(/\D/g, ''), 10);
+  const hoTxt = String(r.ho || '').replace(/호$/, '').trim();
+  const hoNum = /^\d+$/.test(hoTxt) ? +hoTxt : null;
+  // 지하(B1F 1호 등)는 층을 음수로 → 호수 내림차순 정렬 시 맨 아래
+  const bm = /^B(\d+)F\s*(\d+)$/.exec(hoTxt);
+  const sortHo = hoNum != null ? hoNum : bm ? -(+bm[1] * 100) + +bm[2] : -1e9;
+  let core = '';
+  const cores = DONG_CORES[r.dong];
+  const line = hoNum != null ? hoNum % 100 : bm ? +bm[2] : null;
+  if (cores && line != null) for (const [c, hs] of Object.entries(cores)) if (hs.includes(line)) core = +c;
+  if (core === '' && cores) { const m = /(\d)코어/.exec(r.wichi || ''); if (m) core = +m[1]; }
+  const ds = String(r.date || '').replace(/[.\/]/g, '-');
+  const dm = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(ds);
+  const date = dm ? new Date(Date.UTC(+dm[1], +dm[2] - 1, +dm[3])) : (r.date || '');
+  return {
+    vals: [date, Number.isNaN(dongNum) ? (r.dong || '') : dongNum, core, hoNum != null ? hoNum : hoTxt,
+      r.room || '', r.bui || '', r.gj || '', r.sebuGj || '', r.content || ''],
+    key: [Number.isNaN(dongNum) ? 1e9 : dongNum, core === '' ? 99 : core, sortHo],
+  };
+}
+// 정렬: 동 ↑ → 코어 ↑ → 호수 ↓ (3601·301 이 붙지 않게 층 높은 순)
+const cmpListRow = (a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || b.key[2] - a.key[2];
+// 한글은 대략 1.8칸 → 내용 칸 줄 수 추정해 행 높이 여유 확보
+const textUnits = (s) => [...String(s)].reduce((n, ch) => n + (/[ㄱ-힝]/.test(ch) ? 1.8 : 1), 0);
+
+function writePunchSheet(ws, rows) {
+  const thin = { style: 'thin', color: { argb: 'FF000000' } };
+  const border = { top: thin, left: thin, bottom: thin, right: thin };
+  const font = { name: '맑은 고딕', size: 11 };
+  ws.columns = LIST_COLS.map(([, w]) => ({ width: w }));
+  const head = ws.addRow(LIST_COLS.map(([h]) => h));
+  head.height = 25;
+  head.eachCell((c) => {
+    c.font = { ...font, bold: true };
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBFBFBF' } };
+    c.alignment = { horizontal: 'center', vertical: 'middle' };
+    c.border = border;
+  });
+  const contentW = LIST_COLS[LIST_COLS.length - 1][1] - 2;
+  rows.map(listRowOf).sort(cmpListRow).forEach(({ vals }) => {
+    const row = ws.addRow(vals);
+    const lines = Math.max(1, Math.ceil(textUnits(vals[8]) / contentW));
+    row.height = Math.max(25, lines * 16 + 9);
+    for (let i = 1; i <= LIST_COLS.length; i++) {
+      const c = row.getCell(i);
+      c.font = font;
+      c.border = border;
+      c.alignment = { horizontal: i === LIST_COLS.length ? 'left' : 'center', vertical: 'middle', wrapText: i === LIST_COLS.length };
+    }
+    if (vals[0] instanceof Date) row.getCell(1).numFmt = 'm"월" d"일";@';
+  });
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: LIST_COLS.length } };
+  ws.pageSetup = {
+    paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+    horizontalCentered: true, printTitlesRow: '1:1',
+    margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 },
+  };
+  ws.headerFooter = { oddFooter: '&C&P / &N' };
+}
+
+async function _exportExcelInner() {
   const filtered = basePhotos().filter(photoPassesFilters);
-
-  const data = [['동', '코어', '호수', '공간', '부위', '공종', '세부공종', '내용', '상태', '일자', '작성자', '사진URL(BEFORE)', '완료일', '완료자', '완료사진URL(AFTER)']];
-  filtered.forEach(p => data.push([
-    p.dong||'', coreOfPhoto(p), p.ho||'', p.room||'', p.bui||'', p.gj||'',
-    p.sebuGj||'', p.content||'',
-    p.status === 'done' ? '완료' : '진행중',
-    p.date||'', p.userName||'', p.url||'',
-    p.afterDate||'', p.afterUser||'', p.afterUrl||''
-  ]));
-
-  const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.aoa_to_sheet(data);
-  ws['!cols'] = [8,6,6,8,8,8,12,20,6,10,8,40,10,8,40].map(w=>({wch:w}));
-  XLSX.utils.book_append_sheet(wb, ws, '펀치리스트');
-  XLSX.writeFile(wb, `펀치리스트_${currentSiteName}_${new Date().toISOString().slice(0,10)}.xlsx`);
+  const wb = new ExcelJS.Workbook();
+  writePunchSheet(wb.addWorksheet('펀치리스트'), filtered);
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = `펀치리스트_${currentSiteName}_${new Date().toISOString().slice(0,10)}.xlsx`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
 // ── ZIP 다운로드 ──
