@@ -306,6 +306,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <button class="btn-sm btn-excel" onclick="downloadPhotosZip()">🗜️ ZIP</button>
       <button class="btn-sm" id="btn-select" style="background:var(--card2);color:var(--muted)" onclick="toggleSelectMode()">☑️ 선택</button>
       <button class="btn-sm btn-excel" id="btn-zip-selected" style="display:none" onclick="downloadSelectedZip()">🗜️ 선택 ZIP (0)</button>
+      <button class="btn-sm" id="btn-done-selected" style="display:none;background:#2ECC71;color:#000" onclick="completeSelected()">✅ 선택 완료 (0)</button>
       <button class="btn-sm btn-danger" id="btn-del-selected" style="display:none" onclick="deleteSelected()">🗑️ 선택 삭제 (0)</button>
       <button class="btn-sm btn-upload" id="btn-upload-top" onclick="openUploadModal()">📤 업로드</button>
       <button class="btn-sm" style="background:#3B82F6;color:#fff" onclick="openInspect()">🔍 검측</button>
@@ -1253,6 +1254,7 @@ function toggleSelectMode() {
   b.textContent = selectMode ? '✖ 선택 해제' : '☑️ 선택';
   document.getElementById('btn-zip-selected').style.display = selectMode ? '' : 'none';
   document.getElementById('btn-del-selected').style.display = (selectMode && isAdmin) ? '' : 'none';
+  document.getElementById('btn-done-selected').style.display = selectMode ? '' : 'none';
   updateSelCount();
   applyFilter(); // 체크박스 열 표시/숨김 재렌더
 }
@@ -1273,6 +1275,56 @@ function updateSelCount() {
   if (b) b.textContent = `🗜️ 선택 ZIP (${selectedIds.size})`;
   const d = document.getElementById('btn-del-selected');
   if (d) d.textContent = `🗑️ 선택 삭제 (${selectedIds.size})`;
+  const c = document.getElementById('btn-done-selected');
+  if (c) c.textContent = `✅ 선택 완료 (${selectedIds.size})`;
+}
+
+// ── 선택 항목 일괄 완료 (사진 없이 완료와 동일: status → done) ──
+// 권한은 개별 완료와 같음: 본인 등록 건 · 관리자 · 배정 공종의 업체
+function canCompletePhoto(p) {
+  return p.userName === currentUserName || isAdmin
+    || (currentRole === 'vendor' && (currentGjScope || []).includes(p.gj));
+}
+async function completeSelected() {
+  const picked = [...selectedIds].map(id => allPhotos.find(p => p.id === id)).filter(Boolean);
+  if (picked.length === 0) { alert('선택된 항목이 없습니다.'); return; }
+  const targets = picked.filter(p => p.status !== 'done' && canCompletePhoto(p));
+  const already = picked.filter(p => p.status === 'done').length;
+  const noPerm = picked.filter(p => p.status !== 'done' && !canCompletePhoto(p)).length;
+  if (targets.length === 0) {
+    alert(`완료할 수 있는 진행중 항목이 없습니다.` + (already ? `\n이미 완료 ${already}건` : '') + (noPerm ? `\n권한 없음 ${noPerm}건` : ''));
+    return;
+  }
+  let msg = `선택한 진행중 ${targets.length}건을 사진 없이 완료 처리할까요?`;
+  if (already) msg += `\n(이미 완료 ${already}건은 제외)`;
+  if (noPerm) msg += `\n(권한 없는 ${noPerm}건은 제외)`;
+  if (!confirm(msg)) return;
+  const btn = document.getElementById('btn-done-selected');
+  btn.disabled = true;
+  const coll = db.collection('sites').doc(currentSiteCode).collection('photos');
+  let done = 0, failed = 0;
+  setSyncBar(true, `완료 처리 중... (0/${targets.length})`);
+  try {
+    for (let i = 0; i < targets.length; i += 400) {
+      const chunk = targets.slice(i, i + 400);
+      const batch = db.batch();
+      chunk.forEach(p => batch.update(coll.doc(p.id), { status: 'done' }));
+      try {
+        await batch.commit();
+        chunk.forEach(p => { p.status = 'done'; });
+        done += chunk.length;
+      } catch (e) { console.error('일괄 완료 실패:', e); failed += chunk.length; }
+      setSyncBar(true, `완료 처리 중... (${done}/${targets.length})`);
+    }
+  } finally {
+    setSyncBar(false);
+    btn.disabled = false;
+    selectedIds.clear();
+    updateSelCount();
+    updateStats();
+    applyFilter();
+  }
+  alert(`완료 ${done}건` + (failed ? ` · 실패 ${failed}건` : ''));
 }
 
 // ── 선택 항목 일괄 삭제 (관리자) ──
