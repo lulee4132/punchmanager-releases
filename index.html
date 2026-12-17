@@ -1478,46 +1478,177 @@ async function mergeGjNaejang() {
   } catch (e) { alert('변경 실패: ' + e.message); }
 }
 
-// ── ADMIN 전용: 항목 공종/내용 수정 ──
+// ── ADMIN 전용: 항목 수정 (위치·공종·세부공종·세부부위·부위·내용) ──
+// 공종 체계는 앱 lib/constants/gongjong.dart(kGongjongTree)와 동일하게 유지할 것.
+const GJ_TREE = {"ALC":{"블록":[],"사춤":[],"수지미장":[]},"골조":{"골조":[],"견출":[]},"방수":{"방수":[]},"내장목":{"단열재":[],"석고":[],"몰딩":[],"걸레받이":[],"시트판넬":[],"AL타일 천정":[],"CRC보드":[]},"도배":{"도배":["정배지","코너비드"]},"도장":{"도장":[],"무늬코트":[],"코킹":[]},"코킹":{"이질재 코킹":[],"일반 코킹":[],"욕실 코킹":[],"목문틀 코킹":[]},"습식(조적/미장)":{"사춤":[],"미장":[],"기포":[],"방통":[]},"습식(타일)":{"세대 벽타일":["기본","포세린","엔지니어드스톤","세라믹"],"코너비드":[],"세대 바닥타일":["기본","자기질","포세린"],"아트월":["기본","포세린","엔지니어드스톤","세라믹"],"공용부 벽타일":["지하동출입구","지하전실","EV잼"],"공용부 바닥타일":["EV홀","계단첼판","계단디딤판","계단옆판"],"씰":["샤워부스","욕실도어","다용도실 단차"],"석재":["디딤석","석걸레받이","비누턱상판"],"파우더장":["상판","뒷벽타일"],"메지":[]},"석":{"석재":["석재","긴결철물","하지트러스"]},"유리":{"AL창호 유리":[],"PL창호 유리":[]},"PVC창호":{"PL창호":["창틀","창짝","가스켓"],"부속":["안티리프트","방충망","손잡이","크리센트","스트라이커","스토퍼"]},"AL창호":{"계단 연창":["창틀","오사이","브라켓","자폐장치"],"EV홀 연창":["창틀","오사이","브라켓","시트","코킹","자폐장치"],"커튼월룩":["창틀","AL시트"],"부대시설 AL창호":["창틀","차수판"]},"강제창호":{"방화문":["문틀","문짝","힌지","가스켓","하드웨어","자폐장치"],"부속":["손잡이","도어클로저","도어체크"]},"목창호":{"목문":["문틀","도어","문선","람마","하드웨어"],"ABS도어":["문틀","도어","문선","람마","하드웨어"]},"실외기루버":{"루버창":[]},"중문, 슬라이딩도어":{"중문":["헤드","하부레일","수직틀","도어","댐퍼"]},"잡철":{"난간":["유리난간대","유리","손스침"],"캐노피":[],"AL시트":[],"등박스":[],"격자루버":[],"폴리카보네이트":["탑라이트","지상 램프"],"욕실 하부장":["바디","도어","상판"]},"AL루버(지하주차장)":{"AL루버":["지하 휀룸","지상 DA"]},"강마루":{"강마루":[],"헤링본":[],"광폭마루":[],"원목마루":[],"코킹":[]},"주계단핸드레일공사":{"난간":["포스트","난간대","브라켓"]},"사인물":{"동·호수·층 표시":[],"외부 사인":[]},"주방장 상판":{"상판":["기본","인조대리석","엔지니어드스톤","세라믹"],"벽타일":["기본","세라믹","엔지니어드스톤"],"코킹":["상판 코킹"]},"주방가구":{"상부장":["시공목","윗판","옆판","지판","뒷판","선반","휠라","EP","문짝"],"하부장":["옆판","지판","뒷판","선반","휠라","EP","걸레받이","문짝"],"키큰장":["윗판","옆판","지판","선반","휠라","코니스","문짝"],"아일랜드 식탁":["옆판","지판","뒷판","선반","EP","걸레받이","문짝"],"냉장고장":["옆판","휠라","코니스","선반","문짝"],"보조주방 빨래볼":["상부선반장","하부장","걸레받이","문짝"],"가구판넬":[],"외산가구":[]},"일반가구":{"신발장":["바디","문짝","판넬","거울","휠라"],"현관창고":["워크인 도어","폴딩도어"],"드레스룸 도어":["프레임","도어","힌지"],"파우더장":["바디","휠라","걸레받이","상판","뒷판","댐퍼","거울"],"반침장":["바디","문짝","환기구","코니스","걸레받이","휠라"],"조명장식장":["바디","문짝","판넬"],"가구 틈새 코킹":[]},"시스템가구":{"시스템가구":["포스트","선반","벽판넬"]},"욕실장":{"욕실장":["시공목","바디","문짝","댐퍼","거울"]},"샤워부스":{"샤워부스":["프레임","픽스유리","도어"]},"하드웨어":{"레버형 손잡이":[],"경첩":[],"현관도어락":[],"도어스토퍼":[],"도어클로저":[]},"주방가전":{"쿡탑":[],"후드":[],"빌트인 냉장고":[],"오븐":[],"식기세척기":[]},"층간차음재":{"H-사일런트":[]},"욕실천장재(ABS)":{"욕실 ABS천장":["욕실 ABS천장","달대","코킹"]},"하향식피난사다리":{"피난사다리":["덮개","사다리"]},"빨래건조대":{"빨래건조대":["빨래건조대"]},"실링팬":{"실링팬":["실링팬"]},"손끼임방지장치":{"손끼임방지장치":["손끼임방지장치"]},"전기":{"월패드":[],"스위치":[],"콘센트":[],"조명등":[]},"설비":{"수전":[],"욕조":[],"욕실 싱크대":[],"주방 싱크볼":[],"배관":[],"난방코일":[],"변기":[]},"소방":{"소방":["스프링쿨러"]}};
+const BUI_LIST = ['천정', '벽', '바닥'];
+const ROOM_LIST = ['침실1','침실2','침실3','알파룸','거실','주방','공용욕실','부부욕실','현관','복도','복도팬트리','다용도실','발코니','드레스룸','실외기실'];
+const CONTENT_PRESETS = ['미시공','수직/수평불량','오염','파손','작동불량','단차','흠집','사용설명','개폐불량','틈새발생','코킹불량','랩핑불량','균열','이색','이음불량','줄눈불량','평활도불량','탈락','고정불량','누설경보','소음','위치불량','악취발생','용량부족','부식','전위불량','절연불량','침하','도색불량','난방불량','누수파손','도면과상이시공','동파','보온불량','설계하자','수압불량','결로','칼질불량','타카자국','자재불량','쫄대이음불량','들뜸','바탕면불량','주름','찢김','박리','흘림자국','변색','본드오염','커버탈락','처짐','사춤불량','드레인누수','마블씰누수','조인트누수','누유','가스켓불량','댐퍼불량','흔들림','철근노출'];
+let eiState = null;
+
+// 호 문자열 ↔ (층, 호) : '1602호' → {f:'16', u:'2'}, 'B1F 3호' → {f:'B1', u:'3'}, '16F' → {f:'16', u:''}
+function eiParseHo(ho) {
+  ho = ho || '';
+  let m = ho.match(/^B(\d+)F (\d+)호$/); if (m) return { f: 'B' + m[1], u: m[2] };
+  m = ho.match(/^(\d+?)(\d{2})호$/); if (m) return { f: String(+m[1]), u: String(+m[2]) };
+  m = ho.match(/^(B?\d+)F$/); if (m) return { f: m[1], u: '' };
+  return null;
+}
+function eiBuildHo(f, u) {
+  if (!f) return '';
+  if (f.startsWith('B')) return u ? `${f}F ${u}호` : `${f}F`;
+  return u ? `${(+f) * 100 + (+u)}호` : `${f}F`;
+}
+function eiFloors(dong) {
+  const c = DONG_CFG[dong]; if (!c) return [];
+  const top = Math.max(...Object.values(c.hos)), out = [];
+  for (let f = top; f >= 1; f--) out.push(String(f));
+  for (let b = 1; b <= -c.min; b++) out.push('B' + b);
+  return out;
+}
+function eiUnits(dong, f) {
+  const c = DONG_CFG[dong]; if (!c || !f) return [];
+  return Object.keys(c.hos).map(Number).sort((a, b) => a - b)
+    .filter(u => f.startsWith('B') || (+f) <= c.hos[u]).map(String);
+}
+function eiOpts(list, cur, ph) {
+  const h = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const arr = [...list];
+  if (cur && !arr.includes(cur)) arr.unshift(cur);
+  return `<option value="">${ph}</option>` + arr.map(v => `<option value="${h(v)}"${v === cur ? ' selected' : ''}>${h(v)}</option>`).join('');
+}
+
 function openEditItem(id) {
   if (!isAdmin) return;
   const p = allPhotos.find(x => x.id === id);
   if (!p) return;
-  const gjs = [...new Set(allPhotos.map(x => x.gj).filter(Boolean))].sort();
+  const parsed = eiParseHo(p.ho);
+  const coreM = (p.wichi || '').match(/(\d)코어/);
+  eiState = {
+    id, dong: p.dong || '', f: parsed ? parsed.f : '', u: parsed ? parsed.u : '',
+    rawHo: parsed ? '' : (p.ho || ''), core: coreM ? coreM[1] : '',
+    room: p.room || '', gj: p.gj || '', sebuGj: p.sebuGj || '', sebuBuwi: p.sebuBuwi || '',
+    bui: p.bui || '', content: p.content || '',
+  };
   let m = document.getElementById('edit-item-modal');
   if (!m) { m = document.createElement('div'); m.id = 'edit-item-modal'; document.body.appendChild(m); }
-  m.style.cssText = 'display:flex;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:650;align-items:center;justify-content:center;padding:24px';
-  const h = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  m.innerHTML = `<div style="background:var(--surface,#1a1d27);border:1px solid var(--border,#2e3350);border-radius:12px;padding:20px;width:100%;max-width:420px;color:var(--text,#fff)">
-    <div style="font-weight:700;font-size:16px;margin-bottom:4px">항목 수정</div>
-    <div style="font-size:12px;opacity:.6;margin-bottom:14px">${h([p.dong,p.ho,p.room,p.bui].filter(Boolean).join(' '))}</div>
-    <label style="font-size:12px;opacity:.7">공종</label>
-    <input id="ei-gj" list="ei-gj-list" value="${h(p.gj)}" style="width:100%;box-sizing:border-box;margin:4px 0 12px;padding:10px;border-radius:8px;border:1px solid var(--border,#2e3350);background:var(--bg,#0f1117);color:inherit;font-size:14px">
-    <datalist id="ei-gj-list">${gjs.map(g => `<option value="${h(g)}">`).join('')}</datalist>
-    <label style="font-size:12px;opacity:.7">내용</label>
-    <textarea id="ei-content" rows="4" style="width:100%;box-sizing:border-box;margin:4px 0 8px;padding:10px;border-radius:8px;border:1px solid var(--border,#2e3350);background:var(--bg,#0f1117);color:inherit;font-size:14px;resize:vertical">${h(p.content)}</textarea>
-    <div id="ei-err" style="color:#e74c3c;font-size:12px;min-height:16px"></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
-      <button onclick="closeEditItem()" style="padding:9px 16px;border-radius:8px;border:1px solid var(--border,#2e3350);background:none;color:inherit;cursor:pointer">취소</button>
-      <button id="ei-save" onclick="saveEditItem('${id}')" style="padding:9px 16px;border-radius:8px;border:none;background:var(--accent,#5c6bc0);color:#fff;font-weight:700;cursor:pointer">저장</button>
-    </div></div>`;
+  m.style.cssText = 'display:flex;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:650;align-items:center;justify-content:center;padding:16px';
   m.onclick = e => { if (e.target === m) closeEditItem(); };
+  eiRender();
 }
-function closeEditItem() { const m = document.getElementById('edit-item-modal'); if (m) m.style.display = 'none'; }
-async function saveEditItem(id) {
-  if (!isAdmin) return;
-  const p = allPhotos.find(x => x.id === id);
+
+function eiRender() {
+  const s = eiState, m = document.getElementById('edit-item-modal');
+  if (!s || !m) return;
+  const h = v => String(v||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const p = allPhotos.find(x => x.id === s.id) || {};
+  const sel = 'width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid var(--border,#2e3350);background:var(--bg,#0f1117);color:inherit;font-size:14px';
+  const lbl = t => `<div style="font-size:12px;opacity:.7;margin:12px 0 4px;font-weight:700">${t}</div>`;
+  const chip = (on, label, js) => `<button type="button" onclick="${js}" style="padding:7px 12px;border-radius:16px;border:1px solid ${on ? 'var(--accent,#5c6bc0)' : 'var(--border,#2e3350)'};background:${on ? 'var(--accent,#5c6bc0)' : 'none'};color:${on ? '#fff' : 'inherit'};font-size:13px;cursor:pointer;margin:0 6px 6px 0">${h(label)}</button>`;
+
+  const dongs = [...new Set([...Object.keys(DONG_CFG), ...allPhotos.map(x => x.dong).filter(Boolean)])].sort();
+  const floors = eiFloors(s.dong);
+  const units = eiUnits(s.dong, s.f);
+  const cores = DONG_CORES[s.dong] ? Object.keys(DONG_CORES[s.dong]) : [];
+  const isUnit = !!s.u;
+  const autoCore = isUnit ? coreOfHoNum(s.dong, +s.u) : null;
+  const rooms = [...new Set([...ROOM_LIST, ...allPhotos.map(x => x.room).filter(Boolean)])];
+  const gjs = Object.keys(GJ_TREE).sort((a, b) => {
+    const ea = /^[A-Za-z]/.test(a), eb = /^[A-Za-z]/.test(b);
+    return ea !== eb ? (ea ? -1 : 1) : a.localeCompare(b, 'ko');
+  });
+  const sebus = GJ_TREE[s.gj] ? Object.keys(GJ_TREE[s.gj]) : [];
+  const buwis = (GJ_TREE[s.gj] && GJ_TREE[s.gj][s.sebuGj]) || [];
+
+  m.innerHTML = `<div style="background:var(--surface,#1a1d27);border:1px solid var(--border,#2e3350);border-radius:12px;padding:18px 20px;width:100%;max-width:520px;max-height:92vh;overflow:auto;color:var(--text,#fff)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <div style="font-weight:700;font-size:16px">항목 수정</div>
+      <div style="font-size:11px;opacity:.55">${h(p.date || '')} · ${h(p.userName || '')}</div>
+    </div>
+    <div style="font-size:12px;opacity:.6;margin-top:4px">현재: ${h([p.dong, coreOfPhoto(p), p.ho, p.room, p.bui].filter(Boolean).join(' ') || '-')} / ${h([p.gj, p.sebuGj, p.sebuBuwi].filter(Boolean).join(' · ') || '-')}</div>
+
+    ${lbl('위치')}
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+      <select style="${sel}" onchange="eiSet('dong', this.value)">${eiOpts(dongs, s.dong, '동 선택')}</select>
+      <select style="${sel}" onchange="eiSet('f', this.value)" ${floors.length ? '' : 'disabled'}>${eiOpts(floors, s.f, '층').replace(/>(B?\d+)</g, '>$1F<')}</select>
+      <select style="${sel}" onchange="eiSet('u', this.value)" ${s.f ? '' : 'disabled'}>
+        <option value=""${s.u ? '' : ' selected'}>공용부(층)</option>
+        ${units.concat(s.u && !units.includes(s.u) ? [s.u] : []).map(u => `<option value="${u}"${u === s.u ? ' selected' : ''}>${u}호</option>`).join('')}
+      </select>
+    </div>
+    ${s.rawHo ? `<div style="font-size:11px;color:#f5a623;margin-top:4px">기존 호 값 "${h(s.rawHo)}" — 층/호를 선택하면 바뀝니다 (선택 안 하면 유지)</div>` : ''}
+    ${cores.length ? (isUnit
+      ? `<div style="font-size:12px;opacity:.65;margin-top:6px">코어: ${autoCore ? autoCore + '코어 (호수로 자동)' : '-'}</div>`
+      : `<div style="margin-top:8px">${cores.map(c => chip(s.core === c, c + '코어', `eiSet('core','${s.core === c ? '' : c}')`)).join('')}</div>`) : ''}
+    <div style="margin-top:8px">
+      <input list="ei-room-list" value="${h(s.room)}" placeholder="세부 위치 (선택 또는 입력)" oninput="eiState.room=this.value" onchange="eiSet('room', this.value)" style="${sel}">
+      <datalist id="ei-room-list">${rooms.map(r => `<option value="${h(r)}">`).join('')}</datalist>
+      <div style="margin-top:6px">${ROOM_LIST.map(r => chip(s.room === r, r, `eiSet('room','${s.room === r ? '' : r}')`)).join('')}</div>
+    </div>
+
+    ${lbl('공종')}
+    <select style="${sel}" onchange="eiSet('gj', this.value)">${eiOpts(gjs, s.gj, '공종 선택')}</select>
+    ${sebus.length ? `${lbl('세부공종')}<div>${sebus.map(x => chip(s.sebuGj === x, x, `eiSet('sebuGj','${s.sebuGj === x ? '' : x.replace(/'/g, "\\'")}')`)).join('')}</div>` : ''}
+    ${buwis.length ? `${lbl('세부부위')}<div>${buwis.map(x => chip(s.sebuBuwi === x, x, `eiSet('sebuBuwi','${s.sebuBuwi === x ? '' : x.replace(/'/g, "\\'")}')`)).join('')}</div>` : ''}
+
+    ${lbl('부위')}
+    <div>${BUI_LIST.map(b => chip(s.bui === b, b, `eiSet('bui','${s.bui === b ? '' : b}')`)).join('')}</div>
+
+    ${lbl('내용')}
+    <textarea id="ei-content" rows="3" oninput="eiState.content=this.value;eiPresetRefresh()" style="${sel};resize:vertical">${h(s.content)}</textarea>
+    <div id="ei-presets" style="margin-top:6px;max-height:110px;overflow:auto">${eiPresetHtml()}</div>
+
+    <div id="ei-err" style="color:#e74c3c;font-size:12px;min-height:16px;margin-top:6px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
+      <button onclick="closeEditItem()" style="padding:9px 16px;border-radius:8px;border:1px solid var(--border,#2e3350);background:none;color:inherit;cursor:pointer">취소</button>
+      <button id="ei-save" onclick="saveEditItem()" style="padding:9px 16px;border-radius:8px;border:none;background:var(--accent,#5c6bc0);color:#fff;font-weight:700;cursor:pointer">저장</button>
+    </div></div>`;
+}
+function eiPresetHtml() {
+  const q = (eiState.content || '').trim();
+  const list = q ? CONTENT_PRESETS.filter(x => x.includes(q) && x !== q) : CONTENT_PRESETS;
+  return list.map(x => `<button type="button" onclick="eiPickPreset('${x.replace(/'/g, "\\'")}')" style="padding:5px 10px;border-radius:14px;border:1px solid var(--border,#2e3350);background:none;color:inherit;font-size:12px;cursor:pointer;margin:0 5px 5px 0;opacity:.85">${x}</button>`).join('');
+}
+function eiPresetRefresh() { const el = document.getElementById('ei-presets'); if (el) el.innerHTML = eiPresetHtml(); }
+function eiPickPreset(x) { eiState.content = x; const t = document.getElementById('ei-content'); if (t) t.value = x; eiPresetRefresh(); }
+function eiSet(k, v) {
+  const s = eiState; if (!s) return;
+  const t = document.getElementById('ei-content'); if (t) s.content = t.value;
+  s[k] = v;
+  if (k === 'dong') { s.f = ''; s.u = ''; s.core = ''; s.rawHo = ''; }
+  if (k === 'f') { s.rawHo = ''; if (!eiUnits(s.dong, v).includes(s.u)) s.u = ''; }
+  if (k === 'u' && v) s.core = '';
+  if (k === 'gj') { const t2 = GJ_TREE[v] || {}; if (!(s.sebuGj in t2)) s.sebuGj = ''; if (!(t2[s.sebuGj] || []).includes(s.sebuBuwi)) s.sebuBuwi = ''; }
+  if (k === 'sebuGj') { const b = (GJ_TREE[s.gj] || {})[v] || []; if (!b.includes(s.sebuBuwi)) s.sebuBuwi = ''; }
+  eiRender();
+}
+function closeEditItem() { const m = document.getElementById('edit-item-modal'); if (m) m.style.display = 'none'; eiState = null; }
+async function saveEditItem() {
+  if (!isAdmin || !eiState) return;
+  const s = eiState;
+  const p = allPhotos.find(x => x.id === s.id);
   if (!p) return;
-  const gj = document.getElementById('ei-gj').value.trim();
-  const content = document.getElementById('ei-content').value.trim();
+  const t = document.getElementById('ei-content'); if (t) s.content = t.value;
   const err = document.getElementById('ei-err');
-  if (!gj) { err.textContent = '공종을 입력하세요.'; return; }
-  if (gj === (p.gj||'') && content === (p.content||'')) { closeEditItem(); return; }
+  if (!s.gj) { err.textContent = '공종을 선택하세요.'; return; }
+  if (!s.dong) { err.textContent = '동을 선택하세요.'; return; }
+  const ho = s.f ? eiBuildHo(s.f, s.u) : (s.rawHo || '');
+  let core = '';
+  if (DONG_CORES[s.dong]) {
+    if (s.u) { const c = coreOfHoNum(s.dong, +s.u); core = c ? `${c}코어` : ''; }
+    else if (s.core) core = `${s.core}코어`;
+  }
+  const upd = {
+    dong: s.dong, ho, room: s.room.trim(), gj: s.gj, sebuGj: s.sebuGj, sebuBuwi: s.sebuBuwi,
+    bui: s.bui, content: s.content.trim(),
+    wichi: [s.dong, core, ho, s.room.trim()].filter(Boolean).join(' '),
+  };
+  if (Object.keys(upd).every(k => (p[k] || '') === upd[k])) { closeEditItem(); return; }
   const btn = document.getElementById('ei-save');
   btn.disabled = true; btn.textContent = '저장 중...';
   try {
-    await db.collection('sites').doc(currentSiteCode).collection('photos').doc(id).update({ gj, content });
-    p.gj = gj; p.content = content;
+    await db.collection('sites').doc(currentSiteCode).collection('photos').doc(s.id).update(upd);
+    Object.assign(p, upd);
     closeEditItem();
     buildFilters(); applyFilter(); updateStats();
   } catch (e) {
