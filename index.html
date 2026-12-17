@@ -1529,6 +1529,7 @@ function openEditItem(id) {
     rawHo: parsed ? '' : (p.ho || ''), core: coreM ? coreM[1] : '',
     room: p.room || '', gj: p.gj || '', sebuGj: p.sebuGj || '', sebuBuwi: p.sebuBuwi || '',
     bui: p.bui || '', content: p.content || '',
+    newImg: null, newPreview: '',
   };
   let m = document.getElementById('edit-item-modal');
   if (!m) { m = document.createElement('div'); m.id = 'edit-item-modal'; document.body.appendChild(m); }
@@ -1566,6 +1567,19 @@ function eiRender() {
       <div style="font-size:11px;opacity:.55">${h(p.date || '')} · ${h(p.userName || '')}</div>
     </div>
     <div style="font-size:12px;opacity:.6;margin-top:4px">현재: ${h([p.dong, coreOfPhoto(p), p.ho, p.room, p.bui].filter(Boolean).join(' ') || '-')} / ${h([p.gj, p.sebuGj, p.sebuBuwi].filter(Boolean).join(' · ') || '-')}</div>
+
+    ${lbl('사진')}
+    <div style="background:var(--bg,#0f1117);border:1px solid var(--border,#2e3350);border-radius:8px;height:170px;display:flex;align-items:center;justify-content:center;overflow:hidden">
+      ${s.newPreview ? `<img src="${s.newPreview}" style="max-width:100%;max-height:100%">` : (p.url ? `<img src="${h(p.url)}" style="max-width:100%;max-height:100%">` : '<span style="opacity:.5">📷 사진 없음</span>')}
+    </div>
+    <div style="display:flex;gap:6px;margin-top:6px;align-items:center">
+      <label style="flex:1;text-align:center;padding:8px;border-radius:8px;border:1px solid var(--accent,#5c6bc0);color:var(--accent,#5c6bc0);font-weight:700;font-size:13px;cursor:pointer">
+        📷 ${p.url || s.newImg ? '사진 변경' : '사진 추가'}
+        <input type="file" accept="image/*" style="display:none" onchange="eiPickPhoto(this.files[0])">
+      </label>
+      ${s.newImg ? `<button type="button" onclick="eiState.newImg=null;eiState.newPreview='';eiRender()" style="padding:8px 12px;border-radius:8px;border:1px solid var(--border,#2e3350);background:none;color:inherit;font-size:12px;cursor:pointer">변경 취소</button>` : ''}
+    </div>
+    ${s.newImg ? `<div style="font-size:11px;opacity:.6;margin-top:4px">저장하면 현재 입력 내용의 화이트보드를 합성한 새 사진으로 교체됩니다 (기존 사진 대체).</div>` : ''}
 
     ${lbl('위치')}
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
@@ -1623,6 +1637,90 @@ function eiSet(k, v) {
   eiRender();
 }
 function closeEditItem() { const m = document.getElementById('edit-item-modal'); if (m) m.style.display = 'none'; eiState = null; }
+
+// ── 사진 변경: 앱 whiteboard.dart 와 같은 공식(16:10/10:16 크롭, 좌하단 보드 = 높이 31%) ──
+const WB_SITE_NAME = 'HS가장더퍼스트';
+function eiLoadImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => res(im); im.onerror = () => rej(new Error('이미지를 읽을 수 없습니다'));
+    im.src = url;
+  });
+}
+async function eiPickPhoto(file) {
+  if (!file || !eiState) return;
+  const t = document.getElementById('ei-content'); if (t) eiState.content = t.value;
+  try {
+    eiState.newImg = await eiLoadImage(file);
+    eiState.newPreview = eiComposeCanvas(eiState.newImg, 800).toDataURL('image/jpeg', 0.8);
+    eiRender();
+  } catch (e) { alert(e.message); }
+}
+function eiWichi(s) {
+  const ho = s.f ? eiBuildHo(s.f, s.u) : (s.rawHo || '');
+  let core = '';
+  if (DONG_CORES[s.dong]) {
+    if (s.u) { const c = coreOfHoNum(s.dong, +s.u); core = c ? `${c}코어` : ''; }
+    else if (s.core) core = `${s.core}코어`;
+  }
+  return { ho, wichi: [s.dong, core, ho, (s.room || '').trim()].filter(Boolean).join(' ') };
+}
+function eiBoardRows(s, p) {
+  const gjLabel = s.gj ? [s.gj, s.sebuGj, s.sebuBuwi].filter(Boolean).join(' · ') : '—';
+  const w = eiWichi(s).wichi;
+  return [['공사명', WB_SITE_NAME], ['공 종', gjLabel], ['부 위', s.bui || '—'],
+    ['위 치', w || '—'], ['내 용', (s.content || '').trim() || '—'], ['일 자', p.date || '']];
+}
+function eiComposeCanvas(img, maxSide) {
+  const s = eiState, p = allPhotos.find(x => x.id === s.id) || {};
+  const land = img.naturalWidth >= img.naturalHeight;
+  const ratio = land ? 16 / 10 : 10 / 16;
+  let sw = img.naturalWidth, sh = img.naturalHeight, sx = 0, sy = 0;
+  if (sw / sh > ratio) { const nw = sh * ratio; sx = (sw - nw) / 2; sw = nw; }
+  else { const nh = sw / ratio; sy = (sh - nh) / 2; sh = nh; }
+  const sc = Math.min(1, maxSide / Math.max(sw, sh));
+  const W = Math.round(sw * sc), H = Math.round(sh * sc);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+  // 화이트보드 (렌더 지오메트리 → 높이 31%로 축소 배치)
+  const rows = eiBoardRows(s, p);
+  const rowH = H * 0.062, fs = rowH * 0.60, pad = rowH * 0.15;
+  const font = `bold ${fs}px -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+  c.font = font;
+  let ml = 0, mv = 0;
+  rows.forEach(r => { ml = Math.max(ml, c.measureText(r[0]).width); mv = Math.max(mv, c.measureText(r[1]).width); });
+  const labelW = ml + pad * 2;
+  const boardW = Math.min(W, Math.max(W * 0.25, labelW + mv + pad * 3)), boardH = rowH * rows.length;
+  const k = H * 0.31 / boardH;
+  c.save(); c.translate(0, H - boardH * k); c.scale(k, k);
+  c.fillStyle = 'rgba(255,255,255,0.97)'; c.fillRect(0, 0, boardW, boardH);
+  const sw1 = W * 0.001;
+  rows.forEach((r, i) => {
+    const y = rowH * i;
+    c.fillStyle = '#EEEEEE'; c.fillRect(0, y, labelW, rowH);
+    c.strokeStyle = '#CCCCCC'; c.lineWidth = sw1 * 0.7;
+    if (i > 0) { c.beginPath(); c.moveTo(0, y); c.lineTo(boardW, y); c.stroke(); }
+    c.beginPath(); c.moveTo(labelW, y); c.lineTo(labelW, y + rowH); c.stroke();
+    c.font = font; c.textBaseline = 'middle';
+    c.fillStyle = '#222222'; c.fillText(r[0], pad, y + rowH / 2, labelW);
+    c.save(); c.beginPath(); c.rect(labelW, y, boardW - labelW, rowH); c.clip();
+    c.fillStyle = '#111111'; c.fillText(r[1], labelW + pad, y + rowH / 2);
+    c.restore();
+  });
+  c.strokeStyle = '#888888'; c.lineWidth = sw1; c.strokeRect(0, 0, boardW, boardH);
+  c.restore();
+  // 워터마크 (최초 작성자)
+  if (p.userName) {
+    const wf = W * 0.025, wp = W * 0.015;
+    c.font = `bold ${wf}px sans-serif`; c.textBaseline = 'top'; c.textAlign = 'right';
+    c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowOffsetX = 1; c.shadowOffsetY = 1; c.shadowBlur = 3;
+    c.fillStyle = '#fff'; c.fillText(p.userName, W - wp, wp);
+    c.shadowColor = 'transparent'; c.textAlign = 'left';
+  }
+  return cv;
+}
 async function saveEditItem() {
   if (!isAdmin || !eiState) return;
   const s = eiState;
@@ -1632,21 +1730,23 @@ async function saveEditItem() {
   const err = document.getElementById('ei-err');
   if (!s.gj) { err.textContent = '공종을 선택하세요.'; return; }
   if (!s.dong) { err.textContent = '동을 선택하세요.'; return; }
-  const ho = s.f ? eiBuildHo(s.f, s.u) : (s.rawHo || '');
-  let core = '';
-  if (DONG_CORES[s.dong]) {
-    if (s.u) { const c = coreOfHoNum(s.dong, +s.u); core = c ? `${c}코어` : ''; }
-    else if (s.core) core = `${s.core}코어`;
-  }
+  const { ho, wichi } = eiWichi(s);
   const upd = {
     dong: s.dong, ho, room: s.room.trim(), gj: s.gj, sebuGj: s.sebuGj, sebuBuwi: s.sebuBuwi,
-    bui: s.bui, content: s.content.trim(),
-    wichi: [s.dong, core, ho, s.room.trim()].filter(Boolean).join(' '),
+    bui: s.bui, content: s.content.trim(), wichi,
   };
-  if (Object.keys(upd).every(k => (p[k] || '') === upd[k])) { closeEditItem(); return; }
+  if (!s.newImg && Object.keys(upd).every(k => (p[k] || '') === upd[k])) { closeEditItem(); return; }
   const btn = document.getElementById('ei-save');
   btn.disabled = true; btn.textContent = '저장 중...';
   try {
+    if (s.newImg) {
+      btn.textContent = '사진 업로드 중...';
+      const cv = eiComposeCanvas(s.newImg, 1600);
+      const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+      const ref = storage.ref(`sites/${currentSiteCode}/photos/photo_${p.ts || s.id}.png`);
+      await ref.put(blob, { contentType: 'image/png' });
+      upd.url = (await ref.getDownloadURL()) + '&v=web' + Date.now();
+    }
     await db.collection('sites').doc(currentSiteCode).collection('photos').doc(s.id).update(upd);
     Object.assign(p, upd);
     closeEditItem();
