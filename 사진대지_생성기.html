@@ -332,18 +332,21 @@ document.getElementById('defDate').value = todayStr();
   if (data.title) document.getElementById('defContent').value = data.title;
 
   setStatus('info', `검측 사진 불러오는 중... 0/${data.urls.length}`);
-  const files = [];
-  for (let i = 0; i < data.urls.length; i++) {
-    const it = data.urls[i];
-    try {
-      const res = await fetch(it.url);
-      const blob = await res.blob();
-      files.push(new File([blob], it.name || `photo_${i}.jpg`, { type: blob.type || 'image/jpeg' }));
-    } catch (e) {
-      console.warn('사진 로드 실패:', it.url, e);
+  // 동시 8장씩 받기 (순서 유지)
+  const results = new Array(data.urls.length);
+  let next = 0, done = 0;
+  async function worker() {
+    while (next < data.urls.length) {
+      const i = next++, it = data.urls[i];
+      try {
+        const blob = await (await fetch(it.url)).blob();
+        results[i] = new File([blob], it.name || `photo_${i}.jpg`, { type: blob.type || 'image/jpeg' });
+      } catch (e) { console.warn('사진 로드 실패:', it.url, e); }
+      setStatus('info', `검측 사진 불러오는 중... ${++done}/${data.urls.length}`);
     }
-    setStatus('info', `검측 사진 불러오는 중... ${i+1}/${data.urls.length}`);
   }
+  await Promise.all(Array.from({ length: Math.min(8, data.urls.length) }, worker));
+  const files = results.filter(Boolean);
   if (files.length) addFiles(files);
   setStatus('success', `✅ ${files.length}장 불러옴 — 확인 후 다운로드하세요.`);
 })();
