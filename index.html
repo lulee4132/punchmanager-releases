@@ -1579,6 +1579,7 @@ function eiRender() {
       </label>
       ${s.newImg ? `<button type="button" onclick="eiState.newImg=null;eiState.newPreview='';eiRender()" style="padding:8px 12px;border-radius:8px;border:1px solid var(--border,#2e3350);background:none;color:inherit;font-size:12px;cursor:pointer">변경 취소</button>` : ''}
     </div>
+    ${!s.newImg && p.url ? `<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:6px;cursor:pointer"><input type="checkbox" ${s.rebake !== false ? 'checked' : ''} onchange="eiState.rebake=this.checked" style="accent-color:var(--accent,#5c6bc0)"> 내용을 바꾸면 사진의 화이트보드도 함께 수정</label>` : ''}
     ${s.newImg ? `<div style="font-size:11px;opacity:.6;margin-top:4px">저장하면 현재 입력 내용의 화이트보드를 합성한 새 사진으로 교체됩니다 (기존 사진 대체).</div>` : ''}
 
     ${lbl('위치')}
@@ -1667,10 +1668,48 @@ function eiWichi(s) {
   return { ho, wichi: [s.dong, core, ho, (s.room || '').trim()].filter(Boolean).join(' ') };
 }
 function eiBoardRows(s, p) {
-  const gjLabel = s.gj ? [s.gj, s.sebuGj, s.sebuBuwi].filter(Boolean).join(' · ') : '—';
-  const w = eiWichi(s).wichi;
-  return [['공사명', WB_SITE_NAME], ['공 종', gjLabel], ['부 위', s.bui || '—'],
-    ['위 치', w || '—'], ['내 용', (s.content || '').trim() || '—'], ['일 자', p.date || '']];
+  return eiRowsOf({ gj: s.gj, sebuGj: s.sebuGj, sebuBuwi: s.sebuBuwi, bui: s.bui,
+    wichi: eiWichi(s).wichi, content: s.content, date: p.date });
+}
+function eiRowsOf(o) {
+  const gjLabel = o.gj ? [o.gj, o.sebuGj, o.sebuBuwi].filter(Boolean).join(' · ') : '—';
+  return [['공사명', WB_SITE_NAME], ['공 종', gjLabel], ['부 위', o.bui || '—'],
+    ['위 치', o.wichi || '—'], ['내 용', (o.content || '').trim() || '—'], ['일 자', o.date || '']];
+}
+const WB_FONT = fs => `bold ${fs}px -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+// 보드 렌더 지오메트리 (앱 whiteboard.dart WbGeom 과 동일 공식)
+function eiBoardGeom(c, W, H, rows) {
+  const rowH = H * 0.062, fs = rowH * 0.60, pad = rowH * 0.15;
+  c.font = WB_FONT(fs);
+  let ml = 0, mv = 0;
+  rows.forEach(r => { ml = Math.max(ml, c.measureText(r[0]).width); mv = Math.max(mv, c.measureText(r[1]).width); });
+  const labelW = ml + pad * 2, boardH = rowH * rows.length;
+  const boardW = Math.min(W, Math.max(W * 0.25, labelW + mv + pad * 3));
+  return { rowH, fs, pad, labelW, boardW, boardH, k: H * 0.31 / boardH };
+}
+// 좌하단에 보드를 그린다 (높이 = 사진 높이 31%). minDstW: 최소 폭(사진 좌표) — 옛 보드 덮기용
+function eiDrawBoard(c, W, H, rows, minDstW = 0) {
+  const g = eiBoardGeom(c, W, H, rows);
+  const boardW = Math.min(W / g.k, Math.max(g.boardW, minDstW / g.k));
+  const { rowH, fs, pad, labelW, boardH, k } = g;
+  c.save(); c.translate(0, H - boardH * k); c.scale(k, k);
+  c.fillStyle = 'rgba(255,255,255,0.97)'; c.fillRect(0, 0, boardW, boardH);
+  const sw1 = W * 0.001;
+  rows.forEach((r, i) => {
+    const y = rowH * i;
+    c.fillStyle = '#EEEEEE'; c.fillRect(0, y, labelW, rowH);
+    c.strokeStyle = '#CCCCCC'; c.lineWidth = sw1 * 0.7;
+    if (i > 0) { c.beginPath(); c.moveTo(0, y); c.lineTo(boardW, y); c.stroke(); }
+    c.beginPath(); c.moveTo(labelW, y); c.lineTo(labelW, y + rowH); c.stroke();
+    c.font = WB_FONT(fs); c.textBaseline = 'middle';
+    c.fillStyle = '#222222'; c.fillText(r[0], pad, y + rowH / 2, labelW);
+    c.save(); c.beginPath(); c.rect(labelW, y, boardW - labelW, rowH); c.clip();
+    c.fillStyle = '#111111'; c.fillText(r[1], labelW + pad, y + rowH / 2);
+    c.restore();
+  });
+  c.strokeStyle = '#888888'; c.lineWidth = sw1; c.strokeRect(0, 0, boardW, boardH);
+  c.restore();
+  return boardW * k;
 }
 function eiComposeCanvas(img, maxSide) {
   const s = eiState, p = allPhotos.find(x => x.id === s.id) || {};
@@ -1684,33 +1723,7 @@ function eiComposeCanvas(img, maxSide) {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d');
   c.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
-  // 화이트보드 (렌더 지오메트리 → 높이 31%로 축소 배치)
-  const rows = eiBoardRows(s, p);
-  const rowH = H * 0.062, fs = rowH * 0.60, pad = rowH * 0.15;
-  const font = `bold ${fs}px -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
-  c.font = font;
-  let ml = 0, mv = 0;
-  rows.forEach(r => { ml = Math.max(ml, c.measureText(r[0]).width); mv = Math.max(mv, c.measureText(r[1]).width); });
-  const labelW = ml + pad * 2;
-  const boardW = Math.min(W, Math.max(W * 0.25, labelW + mv + pad * 3)), boardH = rowH * rows.length;
-  const k = H * 0.31 / boardH;
-  c.save(); c.translate(0, H - boardH * k); c.scale(k, k);
-  c.fillStyle = 'rgba(255,255,255,0.97)'; c.fillRect(0, 0, boardW, boardH);
-  const sw1 = W * 0.001;
-  rows.forEach((r, i) => {
-    const y = rowH * i;
-    c.fillStyle = '#EEEEEE'; c.fillRect(0, y, labelW, rowH);
-    c.strokeStyle = '#CCCCCC'; c.lineWidth = sw1 * 0.7;
-    if (i > 0) { c.beginPath(); c.moveTo(0, y); c.lineTo(boardW, y); c.stroke(); }
-    c.beginPath(); c.moveTo(labelW, y); c.lineTo(labelW, y + rowH); c.stroke();
-    c.font = font; c.textBaseline = 'middle';
-    c.fillStyle = '#222222'; c.fillText(r[0], pad, y + rowH / 2, labelW);
-    c.save(); c.beginPath(); c.rect(labelW, y, boardW - labelW, rowH); c.clip();
-    c.fillStyle = '#111111'; c.fillText(r[1], labelW + pad, y + rowH / 2);
-    c.restore();
-  });
-  c.strokeStyle = '#888888'; c.lineWidth = sw1; c.strokeRect(0, 0, boardW, boardH);
-  c.restore();
+  eiDrawBoard(c, W, H, eiBoardRows(s, p));
   // 워터마크 (최초 작성자)
   if (p.userName) {
     const wf = W * 0.025, wp = W * 0.015;
@@ -1721,6 +1734,24 @@ function eiComposeCanvas(img, maxSide) {
   }
   return cv;
 }
+// 기존 사진의 보드만 새 내용으로 다시 그림 (원본 없이 같은 자리에 덮어쓰기)
+async function eiRebake(p, newRows) {
+  const blob = await (await fetch(p.url)).blob();
+  const img = await eiLoadImage(blob);
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.drawImage(img, 0, 0);
+  const oldRows = eiRowsOf(p);
+  const g = eiBoardGeom(c, W, H, oldRows);
+  // 앱 글꼴이 웹보다 넓을 수 있어 여유를 두고 옛 보드를 덮는다
+  const coverW = Math.min(W, g.boardW * g.k * 1.1 + W * 0.01);
+  c.fillStyle = '#FFFFFF'; c.fillRect(0, H - g.boardH * g.k - 2, coverW, g.boardH * g.k + 2);
+  eiDrawBoard(c, W, H, newRows, coverW);
+  return await new Promise(r => cv.toBlob(r, 'image/png'));
+}
+function eiRowsChanged(a, b) { return a.some((r, i) => r[1] !== b[i][1]); }
+
 async function saveEditItem() {
   if (!isAdmin || !eiState) return;
   const s = eiState;
@@ -1739,10 +1770,19 @@ async function saveEditItem() {
   const btn = document.getElementById('ei-save');
   btn.disabled = true; btn.textContent = '저장 중...';
   try {
+    let blob = null;
     if (s.newImg) {
       btn.textContent = '사진 업로드 중...';
       const cv = eiComposeCanvas(s.newImg, 1600);
-      const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+      blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    } else if (p.url && s.rebake !== false) {
+      const newRows = eiRowsOf({ ...upd, date: p.date });
+      if (eiRowsChanged(eiRowsOf(p), newRows)) {
+        btn.textContent = '사진 보드 수정 중...';
+        blob = await eiRebake(p, newRows);
+      }
+    }
+    if (blob) {
       const ref = storage.ref(`sites/${currentSiteCode}/photos/photo_${p.ts || s.id}.png`);
       await ref.put(blob, { contentType: 'image/png' });
       upd.url = (await ref.getDownloadURL()) + '&v=web' + Date.now();
