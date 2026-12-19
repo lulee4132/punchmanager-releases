@@ -1942,7 +1942,7 @@ async function exportExcel() {
 }
 // 펀치리스트 엑셀 양식 — functions/punchDistribution.js(아침 메일)와 같은 규칙. 한쪽을 고치면 다른 쪽도 맞출 것.
 const LIST_COLS = [ // [머리글, 폭]
-  ['날짜', 10], ['동', 7], ['코어', 6], ['호수', 8], ['공간', 11], ['부위', 7], ['공종', 10], ['세부공종', 12], ['내용', 64],
+  ['날짜', 10], ['동', 7], ['코어', 6], ['호수', 8], ['공간', 11], ['부위', 7], ['공종', 10], ['세부공종', 12], ['내용', 64], ['사진', 10],
 ];
 function listRowOf(r) {
   const dongNum = parseInt(String(r.dong || '').replace(/\D/g, ''), 10);
@@ -1961,7 +1961,9 @@ function listRowOf(r) {
   const date = dm ? new Date(Date.UTC(+dm[1], +dm[2] - 1, +dm[3])) : (r.date || '');
   return {
     vals: [date, Number.isNaN(dongNum) ? (r.dong || '') : dongNum, core, hoNum != null ? hoNum : hoTxt,
-      r.room || '', r.bui || '', r.gj || '', r.sebuGj || '', r.content || ''],
+      r.room || '', r.bui || '', r.gj || '', r.sebuGj || '', r.content || '',
+      // 사진 링크 (엑셀 일괄등록 '사진없음' 공용 이미지는 제외)
+      r.url && !/no_photo/.test(r.url) ? { text: '사진 보기', hyperlink: r.url } : ''],
     key: [Number.isNaN(dongNum) ? 1e9 : dongNum, core === '' ? 99 : core, sortHo],
   };
 }
@@ -1983,7 +1985,8 @@ function writePunchSheet(ws, rows) {
     c.alignment = { horizontal: 'center', vertical: 'middle' };
     c.border = border;
   });
-  const contentW = LIST_COLS[LIST_COLS.length - 1][1] - 2;
+  const CONTENT = 9; // 내용 열 번호(1부터)
+  const contentW = LIST_COLS[CONTENT - 1][1] - 2;
   rows.map(listRowOf).sort(cmpListRow).forEach(({ vals }) => {
     const row = ws.addRow(vals);
     const lines = Math.max(1, Math.ceil(textUnits(vals[8]) / contentW));
@@ -1992,8 +1995,9 @@ function writePunchSheet(ws, rows) {
       const c = row.getCell(i);
       c.font = font;
       c.border = border;
-      c.alignment = { horizontal: i === LIST_COLS.length ? 'left' : 'center', vertical: 'middle', wrapText: i === LIST_COLS.length };
+      c.alignment = { horizontal: i === CONTENT ? 'left' : 'center', vertical: 'middle', wrapText: i === CONTENT };
     }
+    if (vals[9]) row.getCell(10).font = { ...font, color: { argb: 'FF0563C1' }, underline: true };
     if (vals[0] instanceof Date) row.getCell(1).numFmt = 'm"월" d"일";@';
   });
   ws.views = [{ state: 'frozen', ySplit: 1 }];
